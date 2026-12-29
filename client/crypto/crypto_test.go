@@ -75,6 +75,12 @@ func TestNonceUniqueness(t *testing.T) {
 	}
 }
 
+func TestRejectsWeakRSAKeySize(t *testing.T) {
+	if _, err := GenerateKeyPair(1024); err == nil {
+		t.Fatal("expected weak RSA key size to be rejected")
+	}
+}
+
 func TestPEMEncodeParse(t *testing.T) {
 	k, _ := GenerateKeyPair(2048)
 	priv, err := ParsePrivateKeyPEM(EncodePrivateKeyPEM(k))

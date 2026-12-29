@@ -28,10 +28,16 @@ func GenerateKeyPair(bits int) (*rsa.PrivateKey, error) {
 	if bits == 0 {
 		bits = 4096
 	}
+	if bits < 2048 || bits > 8192 {
+		return nil, errors.New("RSA key size must be between 2048 and 8192 bits")
+	}
 	return rsa.GenerateKey(rand.Reader, bits)
 }
 
 func Encrypt(pub *rsa.PublicKey, plaintext []byte) (string, error) {
+	if pub == nil || pub.N == nil || pub.N.BitLen() < 2048 {
+		return "", errors.New("invalid RSA public key")
+	}
 	dek := make([]byte, 32)
 	nonce := make([]byte, 12)
 	if _, err := io.ReadFull(rand.Reader, dek); err != nil {
@@ -63,6 +69,9 @@ func Encrypt(pub *rsa.PublicKey, plaintext []byte) (string, error) {
 }
 
 func Decrypt(priv *rsa.PrivateKey, envelope string) ([]byte, error) {
+	if priv == nil || envelope == "" || len(envelope) > 2<<20 {
+		return nil, errors.New(genericDecryptError)
+	}
 	outer, err := unb64(envelope)
 	if err != nil {
 		return nil, errors.New(genericDecryptError)
@@ -75,7 +84,7 @@ func Decrypt(priv *rsa.PrivateKey, envelope string) ([]byte, error) {
 	nonce, err2 := unb64(p.Nonce)
 	ct, err3 := unb64(p.Ciphertext)
 	tag, err4 := unb64(p.Tag)
-	if err1 != nil || err2 != nil || err3 != nil || err4 != nil {
+	if err1 != nil || err2 != nil || err3 != nil || err4 != nil || len(encDEK) > 1024 || len(nonce) != 12 || len(tag) != 16 || len(ct) > 1<<20 {
 		return nil, errors.New(genericDecryptError)
 	}
 	dek, err := rsa.DecryptOAEP(sha256.New(), rand.Reader, priv, encDEK, nil)
@@ -113,7 +122,14 @@ func ParsePrivateKeyPEM(b []byte) (*rsa.PrivateKey, error) {
 	if block == nil {
 		return nil, errors.New("invalid private key")
 	}
-	return x509.ParsePKCS1PrivateKey(block.Bytes)
+	k, err := x509.ParsePKCS1PrivateKey(block.Bytes)
+	if err != nil {
+		return nil, errors.New("invalid private key")
+	}
+	if err := k.Validate(); err != nil {
+		return nil, errors.New("invalid private key")
+	}
+	return k, nil
 }
 func ParsePublicKeyPEM(b []byte) (*rsa.PublicKey, error) {
 	block, _ := pem.Decode(b)

@@ -114,15 +114,21 @@ func NotifyActivity(socketPath string) error {
 }
 
 func wipePath(path string) error {
-	info, err := os.Stat(path)
+	info, err := os.Lstat(path)
 	if os.IsNotExist(err) {
 		return nil
 	}
 	if err != nil {
 		return err
 	}
+	if info.Mode()&os.ModeSymlink != 0 {
+		return os.Remove(path)
+	}
 	if info.IsDir() {
-		entries, _ := os.ReadDir(path)
+		entries, err := os.ReadDir(path)
+		if err != nil {
+			return err
+		}
 		for _, e := range entries {
 			_ = wipePath(filepath.Join(path, e.Name()))
 		}

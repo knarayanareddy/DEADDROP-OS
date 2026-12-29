@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -17,11 +18,15 @@ const (
 	powHeader          = "X-Deaddrop-Pow"
 )
 
+const maxUsedPowNonces = 100000
+
 type Pow struct {
 	secret     []byte
 	difficulty int
 	ttl        time.Duration
 	now        func() time.Time
+	mu         sync.Mutex
+	used       map[string]int64
 }
 
 func NewPow(difficulty int) *Pow {
@@ -32,7 +37,7 @@ func NewPow(difficulty int) *Pow {
 	if _, err := rand.Read(secret); err != nil {
 		panic(err)
 	}
-	return &Pow{secret: secret, difficulty: difficulty, ttl: 2 * time.Minute, now: time.Now}
+	return &Pow{secret: secret, difficulty: difficulty, ttl: 2 * time.Minute, now: time.Now, used: map[string]int64{}}
 }
 
 func (p *Pow) Challenge(endpoint string) string {
@@ -57,7 +62,8 @@ func (p *Pow) Valid(endpoint, token string) bool {
 	}
 	nonce := parts[0]
 	expires, err := strconv.ParseInt(parts[1], 10, 64)
-	if err != nil || p.now().Unix() > expires {
+	now := p.now().Unix()
+	if err != nil || now > expires {
 		return false
 	}
 	difficulty, err := strconv.Atoi(parts[2])
@@ -70,7 +76,30 @@ func (p *Pow) Valid(endpoint, token string) bool {
 		return false
 	}
 	sum := sha256.Sum256([]byte(endpoint + ":" + nonce + ":" + parts[1] + ":" + parts[2] + ":" + counter))
-	return leadingZeroBits(sum[:]) >= difficulty
+	if leadingZeroBits(sum[:]) < difficulty {
+		return false
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.used == nil {
+		p.used = map[string]int64{}
+	}
+	for k, exp := range p.used {
+		if exp < now {
+			delete(p.used, k)
+		}
+	}
+	if _, seen := p.used[nonce]; seen {
+		return false
+	}
+	for k := range p.used {
+		if len(p.used) < maxUsedPowNonces {
+			break
+		}
+		delete(p.used, k)
+	}
+	p.used[nonce] = expires
+	return true
 }
 
 func (p *Pow) mac(endpoint, nonce string, expires int64, difficulty int) string {
