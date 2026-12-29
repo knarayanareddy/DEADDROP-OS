@@ -1,7 +1,7 @@
 # DEADDROP-OS reproducible release builder
 # Build with: podman build -f Containerfile.release -t deaddrop-release .
 # Run with:   podman run --rm -v "$PWD:/src" -w /src deaddrop-release ./tools/release-check.sh
-FROM debian:12-slim
+FROM debian:13-slim
 ARG GO_VERSION=1.25.11
 RUN apt-get update && apt-get install -y --no-install-recommends \
     ca-certificates curl gcc libc6-dev make python3 git sqlite3 live-build qemu-system-x86 tcpdump \
