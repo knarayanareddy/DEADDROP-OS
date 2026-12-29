@@ -25,6 +25,25 @@ func TestPanicTriggerWipes(t *testing.T) {
 	}
 }
 
+func TestWipeDoesNotFollowSymlinks(t *testing.T) {
+	dir := t.TempDir()
+	target := filepath.Join(t.TempDir(), "outside.txt")
+	if err := os.WriteFile(target, []byte("keep"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(target, filepath.Join(dir, "link")); err != nil {
+		t.Fatal(err)
+	}
+	d := &Daemon{Paths: []string{dir}}
+	d.Wipe(TriggerSignal)
+	if _, err := os.Stat(target); err != nil {
+		t.Fatalf("wipe followed symlink to outside file: %v", err)
+	}
+	if _, err := os.Lstat(dir); !os.IsNotExist(err) {
+		t.Fatalf("wipe directory still exists: %v", err)
+	}
+}
+
 func TestInactivityTimerResetsOnActivity(t *testing.T) {
 	dir := t.TempDir()
 	p := filepath.Join(dir, "private.pem")

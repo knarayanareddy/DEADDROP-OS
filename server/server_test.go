@@ -232,6 +232,43 @@ func TestConnectionKeyStripsPort(t *testing.T) {
 	}
 }
 
+func TestPostDropRejectsTrailingAndOversizeBody(t *testing.T) {
+	_, h := testServer(t)
+	payload := base64.RawURLEncoding.EncodeToString([]byte(`{"version":"1"}`))
+	valid := `{"hint":"trailing","payload":"` + payload + `"}`
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/drop", strings.NewReader(valid+`{"extra":true}`)))
+	if w.Code != http.StatusBadRequest {
+		t.Fatalf("trailing JSON accepted: %d %s", w.Code, w.Body.String())
+	}
+	w = httptest.NewRecorder()
+	h.ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/drop", strings.NewReader(strings.Repeat("a", (1<<20)+16))))
+	if w.Code != http.StatusBadRequest {
+		t.Fatalf("oversize body accepted: %d", w.Code)
+	}
+}
+
+func TestProofOfWorkReplayRejected(t *testing.T) {
+	p := NewPow(8)
+	challenge := p.Challenge("post")
+	parts := strings.Split(challenge, ":")
+	token := ""
+	for counter := 0; ; counter++ {
+		c := strconv.Itoa(counter)
+		sum := sha256.Sum256([]byte("post:" + parts[0] + ":" + parts[1] + ":" + parts[2] + ":" + c))
+		if leadingZeroBits(sum[:]) >= 8 {
+			token = challenge + ":" + c
+			break
+		}
+	}
+	if !p.Valid("post", token) {
+		t.Fatal("fresh proof-of-work rejected")
+	}
+	if p.Valid("post", token) {
+		t.Fatal("replayed proof-of-work accepted")
+	}
+}
+
 func TestProofOfWorkAllowsRequestAfterRateLimit(t *testing.T) {
 	_, h := testServer(t)
 	payload := base64.RawURLEncoding.EncodeToString([]byte(`{"version":"1"}`))

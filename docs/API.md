@@ -93,4 +93,4 @@ Official clients solve and retry with:
 X-Deaddrop-Pow: <solution>
 ```
 
-The challenge is HMAC-bound to endpoint, expiry, and difficulty.
+The challenge is HMAC-bound to endpoint, expiry, and difficulty. Solved challenges are single-use: the server records each nonce until expiry and rejects replays. Request bodies must be a single JSON object within the size limit; trailing data and oversized bodies return `400 invalid_payload`.

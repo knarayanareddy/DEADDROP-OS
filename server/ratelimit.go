@@ -12,6 +12,8 @@ type bucket struct {
 	reset time.Time
 }
 
+const maxRateLimitBuckets = 10000
+
 type RateLimiter struct {
 	mu        sync.Mutex
 	buckets   map[string]*bucket
@@ -34,6 +36,15 @@ func (rl *RateLimiter) Allow(key string, limit int, window time.Duration) (bool,
 	}
 	b := rl.buckets[key]
 	if b == nil || !n.Before(b.reset) {
+		if len(rl.buckets) >= maxRateLimitBuckets {
+			rl.pruneLocked(n)
+			for k := range rl.buckets {
+				if len(rl.buckets) < maxRateLimitBuckets {
+					break
+				}
+				delete(rl.buckets, k)
+			}
+		}
 		b = &bucket{reset: n.Add(window)}
 		rl.buckets[key] = b
 	}

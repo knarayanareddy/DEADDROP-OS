@@ -32,14 +32,22 @@ func (c *Client) Submit(hint, payload string) (string, error) {
 		return "", err
 	}
 	defer resp.Body.Close()
-	b, _ := io.ReadAll(resp.Body)
+	b, err := io.ReadAll(io.LimitReader(resp.Body, 2<<20))
+	if err != nil {
+		return "", err
+	}
 	if resp.StatusCode != http.StatusCreated {
 		return "", fmt.Errorf("submit failed: %s", resp.Status)
 	}
 	var out struct {
 		ID string `json:"id"`
 	}
-	_ = json.Unmarshal(b, &out)
+	if err := json.Unmarshal(b, &out); err != nil {
+		return "", fmt.Errorf("submit failed: invalid response")
+	}
+	if out.ID == "" {
+		return "", fmt.Errorf("submit failed: missing id")
+	}
 	return out.ID, nil
 }
 func (c *Client) Drops(hint string) ([]struct{ ID, Payload string }, error) {
@@ -54,8 +62,10 @@ func (c *Client) Drops(hint string) ([]struct{ ID, Payload string }, error) {
 	var out struct {
 		Drops []struct{ ID, Payload string } `json:"drops"`
 	}
-	err = json.NewDecoder(resp.Body).Decode(&out)
-	return out.Drops, err
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 4<<20)).Decode(&out); err != nil {
+		return nil, err
+	}
+	return out.Drops, nil
 }
 
 func (c *Client) doWithPow(method, u, contentType string, body []byte, endpoint string) (*http.Response, error) {
