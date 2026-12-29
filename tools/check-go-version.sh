@@ -1,6 +1,6 @@
 #!/bin/sh
 set -eu
-MIN="go1.25.11"
+MIN="go1.27.5"
 HAVE=$(go version | awk '{print $3}')
 if [ "$HAVE" != "$MIN" ]; then
   echo "DEADDROP-OS production builds require $MIN exactly; found $HAVE" >&2
